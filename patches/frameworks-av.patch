@@ -1,0 +1,44 @@
+diff --git a/services/camera/libcameraservice/api1/CameraClient.cpp b/services/camera/libcameraservice/api1/CameraClient.cpp
+index a5aa4742a1e75f19a2f75d6e4652e1edd378363b..78f57136144b125732ab1dbef106167fda04b9e3 100644
+--- a/services/camera/libcameraservice/api1/CameraClient.cpp
++++ b/services/camera/libcameraservice/api1/CameraClient.cpp
+@@ -684,7 +684,14 @@ status_t CameraClient::takePicture(int msgType) {
+         mBurstCnt = 1;
+     LOG1("mBurstCnt = %d", mBurstCnt);
+ 
+-    return mHardware->takePicture();
++    // Some HAL1 devices wait for the preview metadata worker during capture setup.
++    // Let its synchronous callback return while this method holds mLock.
++    const int32_t previousMessages = android_atomic_and(~CAMERA_MSG_PREVIEW_METADATA, &mMsgEnabled);
++    result = mHardware->takePicture();
++    if (previousMessages & CAMERA_MSG_PREVIEW_METADATA) {
++        android_atomic_or(CAMERA_MSG_PREVIEW_METADATA, &mMsgEnabled);
++    }
++    return result;
+ }
+ 
+ // set preview/capture parameters - key/value pairs
+diff --git a/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
+index 498485430e987e02317465d95e3b1fdd4a77dba3..ec9708acfe30c221e38b630c93aee60c082b14d3 100644
+--- a/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
++++ b/services/camera/libcameraservice/device1/CameraHardwareInterface.cpp
+@@ -746,11 +746,16 @@ status_t CameraHardwareInterface::dump(int fd, const Vector<String16>& /*args*/)
+ {
+     ALOGV("%s(%s)", __FUNCTION__, mName.string());
+     if (CC_LIKELY(mHidlDevice != nullptr)) {
+-        native_handle_t* handle = native_handle_create(1,0);
++        native_handle_t* handle = native_handle_create(1, 0);
++        if (handle == nullptr) return NO_MEMORY;
+         handle->data[0] = fd;
+-        Status s = mHidlDevice->dumpState(handle);
++        hardware::Return<Status> result = mHidlDevice->dumpState(handle);
+         native_handle_delete(handle);
+-        return CameraProviderManager::mapToStatusT(s);
++        if (!result.isOk()) {
++            ALOGW("Camera HAL dump failed: %s", result.description().c_str());
++            return FAILED_TRANSACTION;
++        }
++        return CameraProviderManager::mapToStatusT(result);
+     }
+     return OK; // It's fine if the HAL doesn't implement dump()
+ }

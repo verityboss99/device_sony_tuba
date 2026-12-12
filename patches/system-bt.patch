@@ -1,0 +1,112 @@
+diff --git a/device/src/controller.cc b/device/src/controller.cc
+index 2cf024f9ab06b6b72fa2d3bbf41eb18343dc1573..a18bdba1552271cbbd576b3f8fafb93fab3b03cc 100644
+--- a/device/src/controller.cc
++++ b/device/src/controller.cc
+@@ -169,9 +169,12 @@ static future_t* start_up(void) {
+          page_number < MAX_FEATURES_CLASSIC_PAGE_COUNT) {
+     response = AWAIT_COMMAND(
+         packet_factory->make_read_local_extended_features(page_number));
+-    packet_parser->parse_read_local_extended_features_response(
+-        response, &page_number, &last_features_classic_page_index,
+-        features_classic, MAX_FEATURES_CLASSIC_PAGE_COUNT);
++    if (!packet_parser->parse_read_local_extended_features_response(
++            response, &page_number, &last_features_classic_page_index,
++            features_classic, MAX_FEATURES_CLASSIC_PAGE_COUNT)) {
++      last_features_classic_page_index = page_number - 1;
++      break;
++    }
+ 
+     page_number++;
+   }
+diff --git a/hci/include/hci_packet_parser.h b/hci/include/hci_packet_parser.h
+index 06af557739d71c9f0dd4b3fa65edb9e19eb69686..8b0d0ca6fc595768471f787b1e38e81c09808d54 100644
+--- a/hci/include/hci_packet_parser.h
++++ b/hci/include/hci_packet_parser.h
+@@ -43,7 +43,7 @@ typedef struct {
+       BT_HDR* response, uint8_t* supported_commands_ptr,
+       size_t supported_commands_length);
+ 
+-  void (*parse_read_local_extended_features_response)(
++  bool (*parse_read_local_extended_features_response)(
+       BT_HDR* response, uint8_t* page_number_ptr, uint8_t* max_page_number_ptr,
+       bt_device_features_t* feature_pages, size_t feature_pages_count);
+ 
+diff --git a/hci/src/hci_packet_parser.cc b/hci/src/hci_packet_parser.cc
+index 3f4e46cb4f340387cb985ca5dd6aaa5c77b05120..fdd383a7393f2261ada3c58547e39b204142a473 100644
+--- a/hci/src/hci_packet_parser.cc
++++ b/hci/src/hci_packet_parser.cc
+@@ -33,7 +33,8 @@ static const allocator_t* buffer_allocator;
+ 
+ static uint8_t* read_command_complete_header(BT_HDR* response,
+                                              command_opcode_t expected_opcode,
+-                                             size_t minimum_bytes_after);
++                                             size_t minimum_bytes_after,
++                                             uint8_t* return_status = nullptr);
+ 
+ static void parse_generic_command_complete(BT_HDR* response) {
+   read_command_complete_header(response, NO_OPCODE_CHECKING,
+@@ -122,12 +123,19 @@ static void parse_read_local_supported_commands_response(
+   buffer_allocator->free(response);
+ }
+ 
+-static void parse_read_local_extended_features_response(
++static bool parse_read_local_extended_features_response(
+     BT_HDR* response, uint8_t* page_number_ptr, uint8_t* max_page_number_ptr,
+     bt_device_features_t* feature_pages, size_t feature_pages_count) {
++  uint8_t status;
+   uint8_t* stream = read_command_complete_header(
+       response, HCI_READ_LOCAL_EXT_FEATURES,
+-      2 + sizeof(bt_device_features_t) /* bytes after */);
++      2 + sizeof(bt_device_features_t) /* bytes after */, &status);
++  if (status == HCI_ERR_PARAM_OUT_OF_RANGE && *page_number_ptr != 0) {
++    LOG_WARN(LOG_TAG, "Controller rejected optional feature page %u",
++             static_cast<unsigned>(*page_number_ptr));
++    buffer_allocator->free(response);
++    return false;
++  }
+   CHECK(stream != NULL);
+ 
+   STREAM_TO_UINT8(*page_number_ptr, stream);
+@@ -138,6 +146,7 @@ static void parse_read_local_extended_features_response(
+                   (int)sizeof(bt_device_features_t));
+ 
+   buffer_allocator->free(response);
++  return true;
+ }
+ 
+ static void parse_ble_read_white_list_size_response(
+@@ -241,7 +250,8 @@ static void parse_ble_read_number_of_supported_advertising_sets(
+ 
+ static uint8_t* read_command_complete_header(BT_HDR* response,
+                                              command_opcode_t expected_opcode,
+-                                             size_t minimum_bytes_after) {
++                                             size_t minimum_bytes_after,
++                                             uint8_t* return_status) {
+   uint8_t* stream = response->data + response->offset;
+ 
+   // Read the event header
+@@ -254,8 +264,7 @@ static uint8_t* read_command_complete_header(BT_HDR* response,
+ 
+   // Check the event header values against what we expect
+   CHECK(event_code == HCI_COMMAND_COMPLETE_EVT);
+-  CHECK(parameter_length >=
+-        (parameter_bytes_we_read_here + minimum_bytes_after));
++  CHECK(parameter_length >= parameter_bytes_we_read_here);
+ 
+   // Read the command complete header
+   command_opcode_t opcode;
+@@ -270,12 +279,14 @@ static uint8_t* read_command_complete_header(BT_HDR* response,
+ 
+   // Assume the next field is the status field
+   STREAM_TO_UINT8(status, stream);
++  if (return_status != nullptr) *return_status = status;
+ 
+   if (status != HCI_SUCCESS) {
+     LOG_ERROR(LOG_TAG, "%s: return status - 0x%x", __func__, status);
+     return NULL;
+   }
+ 
++  CHECK(parameter_length >= parameter_bytes_we_read_here + minimum_bytes_after);
+   return stream;
+ }
+ 

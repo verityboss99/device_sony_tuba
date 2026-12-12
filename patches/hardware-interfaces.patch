@@ -1,0 +1,441 @@
+diff --git a/bluetooth/1.0/default/h4_protocol.cc b/bluetooth/1.0/default/h4_protocol.cc
+index df4050771fe5e06db867b4d27fb318025ff4c22b..a803ef1aafcc448e46ef3205e663151f32951a4d 100644
+--- a/bluetooth/1.0/default/h4_protocol.cc
++++ b/bluetooth/1.0/default/h4_protocol.cc
+@@ -21,20 +21,27 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <log/log.h>
+-#include <sys/uio.h>
++#include <string.h>
+ #include <unistd.h>
+ 
++#include <vector>
++
+ namespace android {
+ namespace hardware {
+ namespace bluetooth {
+ namespace hci {
+ 
+ size_t H4Protocol::Send(uint8_t type, const uint8_t* data, size_t length) {
+-  struct iovec iov[] = {{&type, sizeof(type)},
+-                        {const_cast<uint8_t*>(data), length}};
++  // Some character devices split writev into separate writes for each iovec.
++  // Keep the H4 type and payload in the same transport write.
++  std::vector<uint8_t> packet(length + 1);
++  packet[0] = type;
++  if (length != 0) {
++    memcpy(packet.data() + 1, data, length);
++  }
+   ssize_t ret = 0;
+   do {
+-    ret = TEMP_FAILURE_RETRY(writev(uart_fd_, iov, sizeof(iov) / sizeof(iov[0])));
++    ret = TEMP_FAILURE_RETRY(write(uart_fd_, packet.data(), packet.size()));
+   } while (-1 == ret && EAGAIN == errno);
+ 
+   if (ret == -1) {
+diff --git a/camera/device/1.0/default/Android.bp b/camera/device/1.0/default/Android.bp
+index adedfdc26a23dbeeccd12145f8421998702367ac..b69c23bb53ec15b91ef691296ebb9fdae61cb7c9 100644
+--- a/camera/device/1.0/default/Android.bp
++++ b/camera/device/1.0/default/Android.bp
+@@ -28,7 +28,9 @@ cc_library_shared {
+     ],
+     header_libs: [
+         "media_plugin_headers",
++        "libnativebase_headers",
+     ],
++    export_header_lib_headers: ["libnativebase_headers"],
+     product_variables: {
+         lineage: {
+             uses_qti_camera_device: {
+diff --git a/camera/device/1.0/default/CameraDevice.cpp b/camera/device/1.0/default/CameraDevice.cpp
+index a1f1830fd95cac68cec577c31b51be6cdc80b221..5c4f9925efe1338487e7a2a59361dc678c5f3e6b 100644
+--- a/camera/device/1.0/default/CameraDevice.cpp
++++ b/camera/device/1.0/default/CameraDevice.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #define LOG_TAG "CamDev@1.0-impl"
++#include <cutils/properties.h>
+ #include <hardware/camera.h>
+ #include <hardware/gralloc1.h>
+ #include <hidlmemory/mapping.h>
+@@ -36,6 +37,9 @@ using ::android::hardware::graphics::common::V1_0::PixelFormat;
+ 
+ HandleImporter CameraDevice::sHandleImporter;
+ 
++Mutex CameraDevice::sLegacyMemoryLock;
++wp<CameraDevice> CameraDevice::sLegacyMemoryOwners[CameraDevice::kLegacyCameraCount];
++
+ Status CameraDevice::getHidlStatus(const int& status) {
+     switch (status) {
+         case 0: return Status::OK;
+@@ -135,15 +139,49 @@ void CameraDevice::setConnectionStatus(bool connected) {
+     return;
+ }
+ 
++CameraDevice::CameraPreviewWindow::PreviewBuffer::PreviewBuffer(
++        buffer_handle_t buffer, int width, int height, int stride, int format, int usage)
++        : ANativeWindowBuffer{} {
++    common.incRef = [](android_native_base_t* base) {
++        auto* self = static_cast<PreviewBuffer*>(reinterpret_cast<ANativeWindowBuffer*>(base));
++        self->incStrong(base);
++    };
++    common.decRef = [](android_native_base_t* base) {
++        auto* self = static_cast<PreviewBuffer*>(reinterpret_cast<ANativeWindowBuffer*>(base));
++        self->decStrong(base);
++    };
++    this->width = width;
++    this->height = height;
++    this->stride = stride;
++    this->format = format;
++    this->usage = static_cast<uint32_t>(usage);
++    usage_deprecated = usage;
++    layerCount = 1;
++    reserved[0] = nullptr;
++    memset(reserved_proc, 0, sizeof(reserved_proc));
++    handle = buffer;
++}
++
++CameraDevice::CameraPreviewWindow::PreviewBuffer::~PreviewBuffer() {
++    sHandleImporter.freeBuffer(handle);
++}
++
+ void CameraDevice::CameraPreviewWindow::cleanUpCirculatingBuffers() {
+     Mutex::Autolock _l(mLock);
+-    for (auto pair : mCirculatingBuffers) {
+-        sHandleImporter.freeBuffer(pair.second);
+-    }
+     mCirculatingBuffers.clear();
+     mBufferIdMap.clear();
+ }
+ 
++bool CameraDevice::CameraPreviewWindow::findBufferId(buffer_handle_t* buffer, uint64_t* id) {
++    Mutex::Autolock _l(mLock);
++    auto it = mBufferIdMap.find(buffer);
++    if (it == mBufferIdMap.end()) {
++        return false;
++    }
++    *id = it->second;
++    return true;
++}
++
+ int CameraDevice::sDequeueBuffer(struct preview_stream_ops* w,
+                                    buffer_handle_t** buffer, int *stride) {
+     CameraPreviewWindow* object = static_cast<CameraPreviewWindow*>(w);
+@@ -170,12 +208,15 @@ int CameraDevice::sDequeueBuffer(struct preview_stream_ops* w,
+                         ALOGE("%s: preview buffer import failed!", __FUNCTION__);
+                         s = Status::INTERNAL_ERROR;
+                         return;
+-                    } else {
+-                        object->mCirculatingBuffers[bufferId] = importedBuf;
+-                        object->mBufferIdMap[&(object->mCirculatingBuffers[bufferId])] = bufferId;
+                     }
++                    sp<CameraPreviewWindow::PreviewBuffer> previewBuffer =
++                            new CameraPreviewWindow::PreviewBuffer(
++                                    importedBuf, object->mWidth, object->mHeight, strd,
++                                    object->mFormat, object->mUsage);
++                    object->mBufferIdMap[&previewBuffer->handle] = bufferId;
++                    object->mCirculatingBuffers[bufferId] = previewBuffer;
+                 }
+-                *buffer = &(object->mCirculatingBuffers[bufferId]);
++                *buffer = &object->mCirculatingBuffers[bufferId]->handle;
+                 *stride = strd;
+             }
+         });
+@@ -192,7 +233,10 @@ int CameraDevice::sEnqueueBuffer(struct preview_stream_ops* w, buffer_handle_t*
+         ALOGE("%s: camera HAL calling preview ops while there is no preview window!", __FUNCTION__);
+         return INVALID_OPERATION;
+     }
+-    uint64_t bufferId = object->mBufferIdMap.at(buffer);
++    uint64_t bufferId;
++    if (!object->findBufferId(buffer, &bufferId)) {
++        return BAD_VALUE;
++    }
+     return getStatusT(object->mPreviewCallback->enqueueBuffer(bufferId));
+ }
+ 
+@@ -202,7 +246,10 @@ int CameraDevice::sCancelBuffer(struct preview_stream_ops* w, buffer_handle_t* b
+         ALOGE("%s: camera HAL calling preview ops while there is no preview window!", __FUNCTION__);
+         return INVALID_OPERATION;
+     }
+-    uint64_t bufferId = object->mBufferIdMap.at(buffer);
++    uint64_t bufferId;
++    if (!object->findBufferId(buffer, &bufferId)) {
++        return BAD_VALUE;
++    }
+     return getStatusT(object->mPreviewCallback->cancelBuffer(bufferId));
+ }
+ 
+@@ -226,8 +273,15 @@ int CameraDevice::sSetBuffersGeometry(struct preview_stream_ops* w,
+     }
+ 
+     object->cleanUpCirculatingBuffers();
+-    return getStatusT(
+-            object->mPreviewCallback->setBuffersGeometry(width, height, (PixelFormat) format));
++    const auto status = getStatusT(object->mPreviewCallback->setBuffersGeometry(
++            width, height, static_cast<PixelFormat>(format)));
++    if (status == OK) {
++        Mutex::Autolock _l(object->mLock);
++        object->mWidth = width;
++        object->mHeight = height;
++        object->mFormat = format;
++    }
++    return status;
+ }
+ 
+ int CameraDevice::sSetCrop(struct preview_stream_ops *w,
+@@ -259,7 +313,13 @@ int CameraDevice::sSetUsage(struct preview_stream_ops* w, int usage) {
+     }
+ 
+     object->cleanUpCirculatingBuffers();
+-    return getStatusT(object->mPreviewCallback->setUsage((BufferUsage)usage));
++    const auto status = getStatusT(object->mPreviewCallback->setUsage(
++            static_cast<BufferUsage>(usage)));
++    if (status == OK) {
++        Mutex::Autolock _l(object->mLock);
++        object->mUsage = usage;
++    }
++    return status;
+ }
+ 
+ int CameraDevice::sSetSwapInterval(struct preview_stream_ops *w, int interval) {
+@@ -358,12 +418,38 @@ CameraDevice::CameraHeapMemory::~CameraHeapMemory() {
+     }
+ }
+ 
++// The tuba HAL omits the cookie for allocations on both the preview and JPEG threads.
++template <int CameraId>
++camera_memory_t* CameraDevice::sGetLegacyMemory(
++        int fd, size_t buf_size, uint_t num_bufs, void* user) {
++    if (user != nullptr) {
++        return sGetMemory(fd, buf_size, num_bufs, user);
++    }
++
++    wp<CameraDevice> owner;
++    {
++        Mutex::Autolock lock(sLegacyMemoryLock);
++        owner = sLegacyMemoryOwners[CameraId];
++    }
++    sp<CameraDevice> device = owner.promote();
++    return sGetMemory(fd, buf_size, num_bufs, device.get());
++}
++
++void CameraDevice::clearLegacyMemoryOwner() {
++    if (mLegacyMemorySlot < 0) {
++        return;
++    }
++    Mutex::Autolock lock(sLegacyMemoryLock);
++    sLegacyMemoryOwners[mLegacyMemorySlot].clear();
++    mLegacyMemorySlot = -1;
++}
++
+ // shared memory methods
+ camera_memory_t* CameraDevice::sGetMemory(int fd, size_t buf_size, uint_t num_bufs, void *user) {
+     ALOGV("%s", __FUNCTION__);
+     CameraDevice* object = static_cast<CameraDevice*>(user);
+-    if (object->mDeviceCallback == nullptr) {
+-        ALOGE("%s: camera HAL request memory while camera is not opened!", __FUNCTION__);
++    if (object == nullptr || object->mDeviceCallback == nullptr) {
++        ALOGE("%s: camera HAL requested memory without an active device", __FUNCTION__);
+         return nullptr;
+     }
+ 
+@@ -691,6 +777,23 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+         return getHidlStatus(res);
+     }
+ 
++    camera_request_memory getMemory = sGetMemory;
++    static constexpr camera_request_memory legacyMemoryCallbacks[kLegacyCameraCount] = {
++        sGetLegacyMemory<0>,
++        sGetLegacyMemory<1>,
++    };
++    if (mCameraIdInt >= 0 && mCameraIdInt < kLegacyCameraCount &&
++            property_get_bool("ro.vendor.camera.legacy_memory_callbacks", false)) {
++        Mutex::Autolock lock(sLegacyMemoryLock);
++        wp<CameraDevice>& owner = sLegacyMemoryOwners[mCameraIdInt];
++        if (owner.unsafe_get() != nullptr) {
++            return Status::CAMERA_IN_USE;
++        }
++        owner = this;
++        mLegacyMemorySlot = mCameraIdInt;
++        getMemory = legacyMemoryCallbacks[mLegacyMemorySlot];
++    }
++
+     int rc = OK;
+     if (mModule->getModuleApiVersion() >= CAMERA_MODULE_API_VERSION_2_3 &&
+         info.device_version > CAMERA_DEVICE_API_VERSION_1_0) {
+@@ -702,6 +805,7 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+         rc = mModule->open(mCameraId.c_str(), (hw_device_t **)&mDevice);
+     }
+     if (rc != OK) {
++        clearLegacyMemoryOwner();
+         mDevice = nullptr;
+         ALOGE("Could not open camera %s: %d", mCameraId.c_str(), rc);
+         return getHidlStatus(rc);
+@@ -719,7 +823,7 @@ Return<Status> CameraDevice::open(const sp<ICameraDeviceCallback>& callback) {
+ 
+     if (mDevice->ops->set_callbacks) {
+         mDevice->ops->set_callbacks(mDevice,
+-                sNotifyCb, sDataCb, sDataCbTimestamp, sGetMemory, this);
++                sNotifyCb, sDataCb, sDataCbTimestamp, getMemory, this);
+     }
+ 
+     return getHidlStatus(rc);
+@@ -1061,6 +1165,7 @@ void CameraDevice::closeLocked() {
+         }
+         mDevice = nullptr;
+     }
++    clearLegacyMemoryOwner();
+ }
+ 
+ }  // namespace implementation
+diff --git a/camera/device/1.0/default/CameraDevice_1_0.h b/camera/device/1.0/default/CameraDevice_1_0.h
+index 2b35a730db79b09baad84888d17fd1521797907b..8095c99635c5c8bdb5cbf35dd0814314bfdeff19 100644
+--- a/camera/device/1.0/default/CameraDevice_1_0.h
++++ b/camera/device/1.0/default/CameraDevice_1_0.h
+@@ -18,6 +18,7 @@
+ #define ANDROID_HARDWARE_CAMERA_DEVICE_V1_0_CAMERADEVICE_H
+ 
+ #include <unordered_map>
++#include <nativebase/nativebase.h>
+ #include "utils/Mutex.h"
+ #include "utils/SortedVector.h"
+ #include "CameraModule.h"
+@@ -149,12 +150,26 @@ private:
+ 
+     void initHalPreviewWindow();
+     struct CameraPreviewWindow : public preview_stream_ops {
+-        // Called when we expect buffer will be re-allocated
++        // Older HALs recover an ANativeWindowBuffer from the returned handle
++        // pointer and retain it until their last use of the imported buffer.
++        struct PreviewBuffer : public ANativeWindowBuffer, public RefBase {
++            PreviewBuffer(buffer_handle_t buffer, int width, int height,
++                          int stride, int format, int usage);
++            ~PreviewBuffer() override;
++            using RefBase::incStrong;
++            using RefBase::decStrong;
++        };
++
+         void cleanUpCirculatingBuffers();
++        bool findBufferId(buffer_handle_t* buffer, uint64_t* id);
+ 
+         Mutex mLock;
++        int mWidth = 0;
++        int mHeight = 0;
++        int mFormat = 0;
++        int mUsage = 0;
+         sp<ICameraDevicePreviewCallback> mPreviewCallback = nullptr;
+-        std::unordered_map<uint64_t, buffer_handle_t> mCirculatingBuffers;
++        std::unordered_map<uint64_t, sp<PreviewBuffer>> mCirculatingBuffers;
+         std::unordered_map<buffer_handle_t*, uint64_t> mBufferIdMap;
+     } mHalPreviewWindow;
+ 
+@@ -192,6 +207,15 @@ private:
+             MemoryId memId , unsigned index, native_handle_t* handle);
+     void releaseRecordingFrameLocked(uint32_t memId, uint32_t bufferIndex, const native_handle_t*);
+ 
++    // Legacy HAL1 requests may omit the callback cookie.
++    static constexpr int kLegacyCameraCount = 2;
++    static Mutex sLegacyMemoryLock;
++    static wp<CameraDevice> sLegacyMemoryOwners[kLegacyCameraCount];
++    int mLegacyMemorySlot = -1;
++    template <int CameraId>
++    static camera_memory_t* sGetLegacyMemory(int fd, size_t buf_size, uint_t num_bufs, void* user);
++    void clearLegacyMemoryOwner();
++
+     // shared memory methods
+     static camera_memory_t* sGetMemory(int fd, size_t buf_size, uint_t num_bufs, void *user);
+     static void sPutMemory(camera_memory_t *data);
+diff --git a/camera/provider/2.4/default/Android.bp b/camera/provider/2.4/default/Android.bp
+index f3de961fab2de20c6ae67bbe1eb7826927146605..cdac8c0121cf6487f0679b0e67d640379c0868c8 100644
+--- a/camera/provider/2.4/default/Android.bp
++++ b/camera/provider/2.4/default/Android.bp
+@@ -57,6 +57,7 @@ cc_binary {
+     shared_libs: [
+         "libhidlbase",
+         "libhidltransport",
++        "libbase",
+         "libbinder",
+         "liblog",
+         "libutils",
+@@ -81,6 +82,7 @@ cc_binary {
+     shared_libs: [
+         "libhidlbase",
+         "libhidltransport",
++        "libbase",
+         "libbinder",
+         "liblog",
+         "libutils",
+diff --git a/camera/provider/2.4/default/service.cpp b/camera/provider/2.4/default/service.cpp
+index 7eeb6379c9fe2025afb13d8221d53a5756126146..7dbf29a5f87d74f8bab3644b4bd29f80352a92d8 100644
+--- a/camera/provider/2.4/default/service.cpp
++++ b/camera/provider/2.4/default/service.cpp
+@@ -19,6 +19,7 @@
+ #include <android/hardware/camera/provider/2.4/ICameraProvider.h>
+ #include <hidl/LegacySupport.h>
+ 
++#include <android-base/properties.h>
+ #include <binder/ProcessState.h>
+ 
+ using android::hardware::camera::provider::V2_4::ICameraProvider;
+@@ -27,8 +28,10 @@ using android::hardware::defaultPassthroughServiceImplementation;
+ int main()
+ {
+     ALOGI("Camera provider Service is starting.");
+-    // The camera HAL may communicate to other vendor components via
+-    // /dev/vndbinder
+-    android::ProcessState::initWithDriver("/dev/vndbinder");
++    // Legacy camera blobs may use the framework SensorManager directly.
++    const bool useFrameworkBinder =
++            !android::base::GetBoolProperty("ro.treble.enabled", false) &&
++            android::base::GetBoolProperty("ro.vendor.camera.legacy_sensorservice", false);
++    android::ProcessState::initWithDriver(useFrameworkBinder ? "/dev/binder" : "/dev/vndbinder");
+     return defaultPassthroughServiceImplementation<ICameraProvider>("legacy/0", /*maxThreads*/ 6);
+ }
+diff --git a/sensors/1.0/default/android.hardware.sensors@1.0-service.rc b/sensors/1.0/default/android.hardware.sensors@1.0-service.rc
+index b54842d66fe0aa37e45ddfdb82bfc48d592a8728..3af4115935663ec3feecb7e44dc73b2bc2ddf919 100644
+--- a/sensors/1.0/default/android.hardware.sensors@1.0-service.rc
++++ b/sensors/1.0/default/android.hardware.sensors@1.0-service.rc
+@@ -1,6 +1,6 @@
+ service vendor.sensors-hal-1-0 /vendor/bin/hw/android.hardware.sensors@1.0-service
+     class hal
+     user system
+-    group system wakelock
++    group system wakelock input
+     capabilities BLOCK_SUSPEND
+     rlimit rtprio 10 10
+diff --git a/wifi/1.2/default/wifi_chip.cpp b/wifi/1.2/default/wifi_chip.cpp
+index 857415e7dad90a7dc75845b6590b012c5d077797..f1ae92ab75611e4f9a1db78af24b2b3d73cc8818 100644
+--- a/wifi/1.2/default/wifi_chip.cpp
++++ b/wifi/1.2/default/wifi_chip.cpp
+@@ -106,6 +106,17 @@ std::string getP2pIfaceName() {
+     return buffer.data();
+ }
+ 
++std::string getApIfaceName() {
++    std::array<char, PROPERTY_VALUE_MAX> buffer;
++    if (property_get("wifi.ap.interface", buffer.data(), "") > 0) {
++        return buffer.data();
++    }
++    if (if_nametoindex("ap0") != 0) {
++        return "ap0";
++    }
++    return getWlan0IfaceName();
++}
++
+ // delete files that meet either conditions:
+ // 1. older than a predefined time in the wifi tombstone dir.
+ // 2. Files in excess to a predefined amount, starting from the oldest ones
+@@ -749,7 +760,10 @@ std::pair<WifiStatus, sp<IWifiApIface>> WifiChip::createApIfaceInternal() {
+     }
+ 
+     bool iface_created = false;
+-    std::string ifname = allocateApOrStaIfaceName();
++    std::string ap_ifname = getApIfaceName();
++    std::string ifname = (!ap_ifname.empty() && ap_ifname != getWlan0IfaceName())
++                             ? ap_ifname
++                             : allocateApOrStaIfaceName();
+     if (!if_nametoindex(ifname.c_str())) {
+         legacy_hal::wifi_error legacy_status =
+             legacy_hal_.lock()->QcAddInterface(getWlan0IfaceName(), ifname,

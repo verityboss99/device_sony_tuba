@@ -1,0 +1,15 @@
+diff --git a/sdcard/sdcard.cpp b/sdcard/sdcard.cpp
+index dc36596b1d04a0f047b6f995d0c13fc6f340143a..731526cfef5c4d3e8f8f60af003a939fe5c66be3 100644
+--- a/sdcard/sdcard.cpp
++++ b/sdcard/sdcard.cpp
+@@ -146,7 +146,9 @@ static bool sdcardfs_setup_secondary(const std::string& default_path, const std:
+                                      const std::string& dest_path, uid_t fsuid, gid_t fsgid,
+                                      bool multi_user, userid_t userid, gid_t gid, mode_t mask,
+                                      bool derive_gid, bool default_normal, bool use_esdfs) {
+-    if (use_esdfs) {
++    // Legacy sdcardfs stores gid and mask per superblock and ignores them
++    // on remount. Mount each view separately so it keeps its own permissions.
++    if (use_esdfs || property_get_bool("ro.sys.sdcardfs.legacy", false)) {
+         return sdcardfs_setup(source_path, dest_path, fsuid, fsgid, multi_user, userid, gid, mask,
+                               derive_gid, default_normal, use_esdfs);
+     } else {
