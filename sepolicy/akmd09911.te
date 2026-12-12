@@ -1,4 +1,4 @@
-type akmd09911_exec , exec_type, file_type;
+type akmd09911_exec, exec_type, file_type, vendor_file_type;
 type akmd09911 ,domain;
 
 init_daemon_domain(akmd09911)

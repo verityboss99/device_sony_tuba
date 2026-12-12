@@ -1,3 +1,6 @@
 # device specific syscalls
-# extension of services/mediacodec/minijail/seccomp_policy/mediacodec-seccomp-arm.policy
+# extension of services/mediacodec/seccomp_policy/mediacodec-arm.policy
 sysinfo: 1
+# MediaTek color conversion queries its thread scheduling parameters and policy.
+sched_getparam: 1
+sched_getscheduler: 1

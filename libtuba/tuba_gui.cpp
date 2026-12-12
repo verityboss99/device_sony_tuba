@@ -1,3 +1,4 @@
+#include <gui/BufferItemConsumer.h>
 #include <gui/BufferQueue.h>
 #define LOG_TAG "HW_UI_SHIM"
 #include <stdio.h>
@@ -11,6 +12,13 @@
 #include <dlfcn.h>
 
 extern "C" {
+
+// Android Pie inherits setName from ConsumerBase. Older camera blobs
+// still link against the BufferItemConsumer symbol.
+void _ZN7android18BufferItemConsumer7setNameERKNS_7String8E(
+        android::BufferItemConsumer* consumer, const android::String8& name) {
+    consumer->setName(name);
+}
 
 #ifdef __LP64__
     void _ZN7android18BufferItemConsumerC2ERKNS_2spINS_22IGraphicBufferConsumerEEEmib(const android::sp<android::IGraphicBufferConsumer>&, uint64_t, int, bool);
@@ -33,4 +41,6 @@ extern "C" {
     void *outProducer, void *outConsumer, void *allocator __unused) {
   _ZN7android11BufferQueue17createBufferQueueEPNS_2spINS_22IGraphicBufferProducerEEEPNS1_INS_22IGraphicBufferConsumerEEEb(
       outProducer, outConsumer, false);
+}
+
 }

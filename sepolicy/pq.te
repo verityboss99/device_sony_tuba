@@ -1,4 +1,4 @@
-type pq_exec, exec_type, file_type;
+type pq_exec, exec_type, file_type, vendor_file_type;
 type pq, domain;
 
 init_daemon_domain(pq)

@@ -1,4 +1,4 @@
-type st480d_exec, exec_type, file_type;
+type st480d_exec, exec_type, file_type, vendor_file_type;
 type st480d, domain;
 
 init_daemon_domain(st480d)

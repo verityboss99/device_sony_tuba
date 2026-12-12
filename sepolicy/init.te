@@ -7,3 +7,12 @@ allow init protect1_device:blk_file write;
 allow init protect2_device:blk_file write;
 
 allow init socket_device:sock_file { create setattr unlink };
+
+allow init tuba_tad_socket:sock_file { create setattr unlink };
+allow init sysfs_leds:file w_file_perms;
+allow init sysfs_sensors:file setattr;
+allow init sysfs_msensord_daemon:file setattr;
+allow init sysfs_gps_file:file setattr;
+allow init sysfs_perf_control:file setattr;
+allow init proc_hps:file setattr;
+allow init sysfs_ccci:file setattr;

@@ -1,2 +1,4 @@
 # Wifi
 allow hal_wifi_default wmtWifi_device:chr_file w_file_perms;
+
+allow hal_wifi_default self:netlink_route_socket { create bind getattr getopt setopt read write nlmsg_read };

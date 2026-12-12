@@ -9,5 +9,18 @@ genfscon  proc     /mtktz           u:object_r:proc_mtktz:s0
 genfscon  proc     /chip/hw_code    u:object_r:proc_chip_hwcode:s0
 genfscon  proc     /chip/sw_ver     u:object_r:proc_chip_swver:s0
 genfscon  proc     /mtk_mira        u:object_r:proc_mtk_mira:s0
-genfscon  fuseblk  /                u:object_r:fuse:s0
-genfscon  exfat    /                u:object_r:vfat:s0
+
+genfscon proc /lk_env u:object_r:tuba_lk_env:s0
+genfscon sysfs /devices/soc/11008000.i2c/i2c-1/1-002e/input u:object_r:tuba_yamaha_sysfs:s0
+genfscon sysfs /devices/platform/leds-mt65xx/leds u:object_r:sysfs_leds:s0
+genfscon sysfs /devices/platform/battery/power_supply u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/virtual/misc/m_acc_misc u:object_r:sysfs_sensors:s0
+genfscon sysfs /devices/virtual/misc/m_mag_misc u:object_r:sysfs_sensors:s0
+genfscon sysfs /devices/virtual/misc/m_alsps_misc u:object_r:sysfs_sensors:s0
+genfscon sysfs /devices/virtual/misc/m_gyro_misc u:object_r:sysfs_sensors:s0
+genfscon sysfs /devices/virtual/misc/hwmsensor u:object_r:sysfs_sensors:s0
+genfscon sysfs /bus/platform/drivers/gsensor u:object_r:sysfs_sensors:s0
+genfscon sysfs /bus/platform/drivers/msensor/daemon u:object_r:sysfs_msensord_daemon:s0
+genfscon proc /hps u:object_r:proc_hps:s0
+genfscon sysfs /devices/virtual/gpsdrv u:object_r:sysfs_gps_file:s0
+genfscon sysfs /kernel/ccci u:object_r:sysfs_ccci:s0

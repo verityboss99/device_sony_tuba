@@ -30,17 +30,25 @@ TARGET_BOOTLOADER_BOARD_NAME := mt6755
 # Kernel
 TARGET_USES_64_BIT_BINDER := true
 TARGET_IS_64_BIT := true
-LZMA_RAMDISK_TARGETS := boot,recovery
 BOARD_USES_FULL_RECOVERY_IMAGE := true
 BOARD_KERNEL_IMAGE_NAME := Image.gz-dtb
 BOARD_KERNEL_BASE := 0x40078000
 BOARD_KERNEL_PAGESIZE := 2048
-BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2 enforcing=0 androidboot.selinux=permissive loglevel=8
+BOARD_KERNEL_CMDLINE := bootopt=64S3,32N2,64N2 loglevel=4
 BOARD_MKBOOTIMG_ARGS := --board 1465391499 --ramdisk_offset 0x04f88000 --second_offset 0x00e88000 --tags_offset 0x03f88000
 TARGET_KERNEL_ARCH := arm64
 TARGET_KERNEL_CROSS_COMPILE_PREFIX := aarch64-linux-android-
 TARGET_KERNEL_SOURCE := kernel/sony/tuba
-TARGET_KERNEL_CONFIG := tuba_defconfig
+TARGET_KERNEL_CONFIG := tubads_defconfig
+
+# The 3.18 kernel lacks ambient capabilities for the Wi-Fi init service.
+TARGET_FS_CONFIG_GEN += device/sony/tuba/config.fs
+
+# VINTF
+DEVICE_MANIFEST_FILE := $(LOCAL_PATH)/configs/manifest.xml
+
+# OTA Assert
+TARGET_OTA_ASSERT_DEVICE := tuba,tubads,F3111,F3112,F3113,F3115,F3116
 
 # Partitions
 BOARD_BOOTIMAGE_PARTITION_SIZE := 16777216
@@ -59,6 +67,17 @@ TARGET_USERIMAGES_USE_F2FS := true
 
 # Include needed symbols
 TARGET_INCLUDE_LIBTUBA := true
+
+# The secure linker ignores LD_PRELOAD when init transitions service domains.
+# Load the shim only for vendor libraries that import the older symbols.
+TUBA_SHIMMED_VENDOR_LIBRARIES := egl/libGLES_android.so hw/hwcomposer.mt6755.so \
+    libcam.camnode.so libcam.client.so libcam_utils.so libeffecthal.base.so \
+    libgui_ext.so libmtk_mmutils.so libui_ext.so mtk-ril.so
+TARGET_LD_SHIM_LIBS := $(foreach libdir,lib lib64,$(foreach blob,$(TUBA_SHIMMED_VENDOR_LIBRARIES),/vendor/$(libdir)/$(blob)|libtuba.so))
+TARGET_LD_SHIM_LIBS += /vendor/lib/libMtkOmxVdecEx.so|libtuba.so /vendor/lib/libMtkOmxVenc.so|libtuba.so
+
+# RIL
+SIM_COUNT := 2
 
 # Display
 DEVICE_RESOLUTION := 720x1280
@@ -99,4 +118,4 @@ TW_INCLUDE_L_CRYPTO := true
 TARGET_SYSTEM_PROP := $(LOCAL_PATH)/system.prop
 
 # SELinux
-BOARD_SEPOLICY_DIRS += $(LOCAL_PATH)/sepolicy
+BOARD_SEPOLICY_DIRS += device/sony/tuba/sepolicy

@@ -27,16 +27,6 @@
 /(system|system\/vendor|vendor)/bin/teed                        u:object_r:tkcore_exec:s0
 /(system|system\/vendor|vendor)/bin/hw/vendor.mediatek.hardware.power@1.1-service           u:object_r:mtk_hal_power_exec:s0
 /(system|system\/vendor|vendor)/bin/hw/vendor.mediatek.hardware.pq@2.0-service              u:object_r:mtk_hal_pq_exec:s0
-/dev/socket/led_socket(/.*)?	                                u:object_r:led_service_socket:s0
-/system/bin/led_service	                                        u:object_r:led_service_exec:s0
-
-# exfat & ntfs
-/system/bin/mkfs\.exfat                                         u:object_r:mkfs_exec:s0
-/system/bin/mkfs\.ntfs                                          u:object_r:mkfs_exec:s0
-/system/bin/mount\.ntfs                                         u:object_r:mkfs_exec:s0
-/system/bin/mount\.exfat                                        u:object_r:mkfs_exec:s0
-/system/bin/fsck\.ntfs                                          u:object_r:fsck_exec:s0
-/system/bin/fsck\.exfat                                         u:object_r:fsck_exec:s0
 
 # Files from firmware/nv partitions
 /protect_f(/.*)?                                                u:object_r:protect_f_data_file:s0
@@ -167,3 +157,15 @@
 /data/nfc_socket(/.*)?                                          u:object_r:nfc_socket:s0
 /data/tee(/.*)?                                                 u:object_r:tkcore_data_file:s0
 /data/teec.log                                                  u:object_r:tkcore_log_data_file:s0
+/dev/pn54x    u:object_r:nfc_device:s0
+/(vendor|system/vendor)/bin/hw/vendor\.nxp\.hardware\.nfc@1\.1-service    u:object_r:hal_nfc_default_exec:s0
+
+# Xperia stock services and partition devices
+/system/bin/tad_static                  u:object_r:tuba_tad_exec:s0
+/system/bin/ta_ccci_service             u:object_r:tuba_ta_ccci_exec:s0
+/(vendor|system/vendor)/bin/mtk_agpsd    u:object_r:tuba_agps_exec:s0
+/(vendor|system/vendor)/bin/wifi2agps    u:object_r:tuba_wifi2agps_exec:s0
+/(vendor|system/vendor)/bin/yamaha537    u:object_r:tuba_yamaha_exec:s0
+/dev/socket/tad                         u:object_r:tuba_tad_socket:s0
+/dev/block/mmcblk0p1                    u:object_r:tuba_ta_device:s0
+/dev/block/mmcblk0p12                   u:object_r:tuba_persist_device:s0

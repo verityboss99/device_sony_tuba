@@ -4,12 +4,13 @@ ifeq ($(TARGET_INCLUDE_LIBTUBA),true)
     include $(CLEAR_VARS)
     LOCAL_MODULE := libtuba
     LOCAL_MODULE_TAGS := optional
-    LOCAL_SHARED_LIBRARIES := libbinder libc liblog libicuuc libicui18n libmedia libgui libui libutils
+    LOCAL_MULTILIB := both
+    LOCAL_SHARED_LIBRARIES := libbinder libc liblog libicuuc libicui18n libmedia libgui libui libsensor libutils
     LOCAL_SRC_FILES := \
         tuba_audio.cpp \
         tuba_omx.cpp \
         tuba_xlog.c \
-        tuba_sensor.cpp \
-        tuba_gui.cpp
+        tuba_gui.cpp \
+        tuba_ui.cpp
 include $(BUILD_SHARED_LIBRARY)
 endif

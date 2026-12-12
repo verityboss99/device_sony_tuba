@@ -53,3 +53,6 @@ type nvram_device, dev_type;
 type nvdata_device, dev_type;
 type protect1_device, dev_type;
 type protect2_device, dev_type;
+
+type tuba_ta_device, dev_type;
+type tuba_persist_device, dev_type;

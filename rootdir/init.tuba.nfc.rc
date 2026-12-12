@@ -1,0 +1,3 @@
+on post-fs
+    chown nfc nfc /dev/pn54x
+    chmod 0600 /dev/pn54x

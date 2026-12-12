@@ -1,0 +1,48 @@
+# Sony trim-area modem helpers.
+type tuba_tad, domain, coredomain;
+type tuba_tad_exec, exec_type, file_type;
+init_daemon_domain(tuba_tad)
+allow tuba_tad block_device:dir search;
+allow tuba_tad proc_cmdline:file r_file_perms;
+allow tuba_tad tuba_ta_device:blk_file rw_file_perms;
+allow tuba_tad self:unix_stream_socket create_stream_socket_perms;
+
+type tuba_ta_ccci, domain, coredomain;
+type tuba_ta_ccci_exec, exec_type, file_type;
+init_daemon_domain(tuba_ta_ccci)
+allow tuba_ta_ccci ccci_device:chr_file { getattr open read write ioctl };
+allow tuba_ta_ccci sysfs_ccci:dir search;
+allow tuba_ta_ccci sysfs_ccci:file r_file_perms;
+unix_socket_connect(tuba_ta_ccci, tuba_tad, tuba_tad)
+
+# MediaTek assisted-GPS processes.
+type tuba_agps, domain;
+type tuba_agps_exec, exec_type, file_type, vendor_file_type;
+init_daemon_domain(tuba_agps)
+net_domain(tuba_agps)
+allow tuba_agps gps_device:chr_file rw_file_perms;
+allow tuba_agps agpsd_data_file:dir rw_dir_perms;
+allow tuba_agps agpsd_data_file:sock_file create_file_perms;
+allow tuba_agps mnld:unix_dgram_socket sendto;
+allow mnld tuba_agps:unix_dgram_socket sendto;
+allow init agpsd_socket:sock_file { create setattr unlink };
+
+type tuba_wifi2agps, domain;
+type tuba_wifi2agps_exec, exec_type, file_type, vendor_file_type;
+init_daemon_domain(tuba_wifi2agps)
+allow tuba_wifi2agps self:netlink_socket create_socket_perms_no_ioctl;
+allow tuba_wifi2agps agpsd_data_file:dir search;
+allow tuba_wifi2agps agpsd_data_file:sock_file write;
+allow tuba_wifi2agps tuba_agps:unix_dgram_socket sendto;
+
+type tuba_yamaha, domain;
+type tuba_yamaha_exec, exec_type, file_type, vendor_file_type;
+init_daemon_domain(tuba_yamaha)
+allow tuba_yamaha gsensor_device:chr_file r_file_perms;
+allow tuba_yamaha msensor_device:chr_file rw_file_perms;
+allow tuba_yamaha input_device:dir r_dir_perms;
+allow tuba_yamaha input_device:chr_file rw_file_perms;
+allow tuba_yamaha sysfs:dir r_dir_perms;
+allow tuba_yamaha sysfs:file r_file_perms;
+allow tuba_yamaha tuba_yamaha_sysfs:dir r_dir_perms;
+allow tuba_yamaha tuba_yamaha_sysfs:file rw_file_perms;

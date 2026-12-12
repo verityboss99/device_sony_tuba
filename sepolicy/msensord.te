@@ -1,4 +1,4 @@
-type msensord_exec, exec_type, file_type;
+type msensord_exec, exec_type, file_type, vendor_file_type;
 type msensord, domain;
 
 init_daemon_domain(msensord)
@@ -9,3 +9,4 @@ set_prop(msensord, ctl_qmc6983d_prop)
 set_prop(msensord, ctl_mxg2320d_prop)
 set_prop(msensord, ctl_memsicd3416x_prop)
 set_prop(msensord, ctl_akmd09911_prop)
+set_prop(msensord, ctl_yamaha537_prop)

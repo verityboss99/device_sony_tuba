@@ -1,0 +1,18 @@
+# tuba: Sony TrimArea daemon + TA CCCI service, taken from stock F3112 33.3.A.1.126.
+# The modem requests TA units over CCCI during SIM bring-up; without ta_ccci_service
+# nothing answers and the modem SIM/AT side hangs.
+
+service tad_static /system/bin/tad_static /dev/block/mmcblk0p1 0,16
+    user root
+    group root system radio
+    socket tad stream 0660 system radio
+
+on post-fs-data
+    start tad_static
+    wait /dev/socket/tad 5
+    start ta_ccci_service
+
+service ta_ccci_service /system/bin/ta_ccci_service
+    user root
+    group root radio system net_raw
+    disabled

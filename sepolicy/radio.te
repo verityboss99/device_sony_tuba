@@ -1,2 +1,13 @@
 set_prop(radio, ril_msim_power_prop)
 set_prop(radio, ril_mux_report_case_prop)
+
+# /vendor/bin/hw/rild uses the platform rild domain, including the legacy proxy.
+allow rild radio_device:dir search;
+allow rild radio_device:lnk_file r_file_perms;
+allow rild devpts:chr_file rw_file_perms;
+allow rild ccci_device:chr_file rw_file_perms;
+allow rild proc_cmdline:file r_file_perms;
+allow rild tuba_lk_env:file r_file_perms;
+allowxperm rild tuba_lk_env:file ioctl 0x6501;
+allowxperm rild self:udp_socket ioctl { SIOCDEVPRIVATE SIOCDEVPRIVATE_1 };
+set_prop(rild, ril_mux_report_case_prop)

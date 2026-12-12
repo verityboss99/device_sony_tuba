@@ -58,6 +58,8 @@ endif
 ########################
 include $(CLEAR_VARS)
 LOCAL_MODULE := lib_driver_cmd_mt66xx
+# The supplicant calls these driver callbacks through CFI-checked pointers.
+LOCAL_SANITIZE := cfi
 LOCAL_SHARED_LIBRARIES := libc libcutils
 LOCAL_CFLAGS := $(L_CFLAGS)
 LOCAL_SRC_FILES := $(WPA_SRC_FILE)

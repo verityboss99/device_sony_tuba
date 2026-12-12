@@ -3,3 +3,4 @@ vendor.mediatek.hardware.radio::ISap                        u:object_r:mtk_hal_r
 vendor.mediatek.hardware.radio.deprecated::IOemHook         u:object_r:mtk_hal_rild_hwservice:s0
 vendor.mediatek.hardware.power::IPower                      u:object_r:mtk_hal_power_hwservice:s0
 vendor.mediatek.hardware.pq::IPictureQuality                u:object_r:mtk_hal_pq_hwservice:s0
+vendor.nxp.hardware.nfc::INqNfc    u:object_r:hal_nfc_hwservice:s0

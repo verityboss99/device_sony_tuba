@@ -1,4 +1,4 @@
-type etsd_exec, exec_type, file_type;
+type etsd_exec, exec_type, file_type, vendor_file_type;
 type etsd, domain;
 
 init_daemon_domain(etsd)

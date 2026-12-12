@@ -1,4 +1,4 @@
-type mxg2320d_exec, exec_type, file_type;
+type mxg2320d_exec, exec_type, file_type, vendor_file_type;
 type mxg2320d, domain;
 
 init_daemon_domain(mxg2320d)

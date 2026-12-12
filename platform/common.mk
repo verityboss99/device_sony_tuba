@@ -26,7 +26,8 @@ PRODUCT_PACKAGES += \
 # Light HAL
 PRODUCT_PACKAGES += \
     android.hardware.light@2.0-impl \
-    android.hardware.light@2.0-service
+    android.hardware.light@2.0-service \
+    lights.mt6755
 
 # Bluetooth
 PRODUCT_PACKAGES += \
@@ -79,17 +80,11 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     libprotobuf-cpp-full
 
-# FMRadio
-PRODUCT_PACKAGES += \
-    libfmjni \
-    FMRadio
-
 # Filesystem management tools
 PRODUCT_PACKAGES += \
     e2fsck \
     fsck.f2fs \
-    mkfs.f2fs \
-    make_ext4fs
+    mkfs.f2fs
 
 # exFAT
 PRODUCT_PACKAGES += \
@@ -109,22 +104,6 @@ PRODUCT_PACKAGES += \
 # Charger
 PRODUCT_PACKAGES += \
     charger_res_images
-
-# WallpaperPicker
-PRODUCT_PACKAGES += \
-    WallpaperPicker
-
-# Sensor Calibration
-PRODUCT_PACKAGES += \
-    libem_sensor_jni
-
-# Audio Settings
-PRODUCT_PACKAGES += \
-    libaudio_volume_jni
-
-# ThemeInterfacer
-PRODUCT_PACKAGES += \
-    ThemeInterfacer
 
 # Eleven
 PRODUCT_PACKAGES += \

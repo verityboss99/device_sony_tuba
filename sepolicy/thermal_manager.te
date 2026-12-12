@@ -1,9 +1,9 @@
-type thermal_manager_exec, exec_type, file_type;
+type thermal_manager_exec, exec_type, file_type, vendor_file_type;
 type thermal_manager, domain;
 
 init_daemon_domain(thermal_manager)
 
-allow thermal_manager self:capability { fowner fsetid chown fsetid dac_override };
+allow thermal_manager self:capability { fowner fsetid chown };
 allow thermal_manager proc_thermal:dir search;
 allow thermal_manager proc_thermal:file rw_file_perms;
 allow thermal_manager proc_mtkcooler:dir search;
