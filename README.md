@@ -2,6 +2,8 @@
 
 Unofficial Android 9 device configuration for the **F3112** dual-SIM model. Based on [SonyCustoms/device_sony_tuba](https://github.com/SonyCustoms/device_sony_tuba/tree/oreo), with the original commit history preserved.
 
+Building with an AI coding agent? Start with [the copyable prompt and build checks](#instructions-for-ai-agents).
+
 ## Source layout
 
 | Path | Source |
@@ -41,6 +43,28 @@ mka -j4 target-files-package otatools
 ```
 
 For a local test OTA, run `mka -j4 bacon` in the same build shell. Use your own signing keys for distribution. A locally signed build has a different signing identity from the published ROM.
+
+## Instructions for AI agents
+
+Copy this prompt into your coding agent and replace the bracketed fields. Give the agent access to the Linux build directory. Building the ROM requires no phone access.
+
+> Build [ROM name, Android version and branch] for the Sony Xperia XA Dual F3112 (`tuba`, MT6755) in [absolute workspace path]. Read https://github.com/verityboss99/device_sony_tuba/blob/lineage-16.0/README.md first. Inspect the checkout and available disk space and RAM before syncing. Preserve existing work. For LineageOS 16.0, follow the pinned manifest and build instructions. For another ROM, use a separate checkout and explain which changes need porting. Build a local test ZIP. Report the source revisions, changes, tests, ZIP path and SHA-256, or the first build error and what you tried. Leave flashing, wiping, release signing and publishing to me unless I explicitly request them.
+
+### Working in a LineageOS 16.0 checkout
+
+1. **Identify the source root.** Look for `.repo/` and `build/envsetup.sh`. A clone of this device repository alone lacks the Android platform. For an existing checkout, inspect `repo status` before syncing. Keep local changes, including previously applied platform patches. Read the current guide in `.repo/manifests/README.md` when using this manifest. The pinned `device/sony/tuba` revision predates the guide.
+2. **Verify the inputs.** Follow the [build steps](#build-the-hotspot-fix-source-configuration) from the source root. The vendor binaries arrive through `repo sync`. A tiny text file in place of `webview.apk` may be a Git LFS pointer. Repeat the WebView pull and checksum before building. Keep the release signing keys out of the checkout and logs.
+3. **Check the patches.** The script checks all seven projects before applying changes and skips patches already present. If a patch fails, compare that project's HEAD and local diff with its revision in `.repo/manifests/patches/manifest.xml`. For example, inspect `git -C hardware/interfaces diff -- wifi/1.2/default/wifi_chip.cpp`. Resolve the mismatch before continuing. Avoid discarding changes or silently skipping a patch.
+4. **Build and diagnose.** Run environment setup, lunch and build commands in the same Bash session. Reduce parallelism if memory is tight. If the build stops, save the log and find the first failing command and its diagnostic. Fix one cause at a time and rerun the failed target. Preserve SELinux enforcing and the device permission rules.
+5. **Verify the result.** After `mka bacon`, identify the ZIP produced by this run under `$ANDROID_PRODUCT_OUT`. Run `unzip -t "$zip"` and `sha256sum "$zip"` with `zip` set to that file. Record any local edits alongside the manifest revision. Report compilation, ZIP integrity, boot and hardware tests separately. Mark checks you could not run as untested.
+
+### Porting to another ROM
+
+Start from the target ROM's own manifest in a separate directory. This manifest selects LineageOS 16.0 platform sources. Use a supported device on the target branch as a reference for product registration, inherited configuration and lunch targets. Compare [AndroidProducts.mk](AndroidProducts.mk), [lineage_tuba.mk](lineage_tuba.mk), [device.mk](device.mk) and [BoardConfig.mk](BoardConfig.mk) before changing product names. Keep the F3112 dual-SIM configuration separate from single-SIM experiments.
+
+Review each [platform change](#platform-changes) against the target branch. A newer Android release may have different HAL interfaces, SELinux requirements and kernel expectations. Check whether each fix is already present or needs adaptation before applying it.
+
+For example, the hotspot relies on the Wi-Fi HAL selecting `ap0`, the tethering overlay matching it, hostapd capabilities in `config.fs` and netfilter support in `tubads_defconfig`. If hardware testing is authorized, connect a second device and verify it gets an IP address and can reach the internet over the phone's mobile data. Record whether each step worked.
 
 ## Platform changes
 
